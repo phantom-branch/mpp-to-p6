@@ -100,7 +100,7 @@ def convert(
                 candidate.unlink(missing_ok=True)
                 if xml_candidate is not None:
                     xml_candidate.unlink(missing_ok=True)
-    except Exception as exc:  # noqa: BLE001 - record COM, parsing, mapping and publication failures
+    except Exception as exc:
         if report_path:
             report.errors.append(f"Conversion stopped: {exc}")
             write_report(report_path, report, "FAILED — do not use prior output as current acceptance")
