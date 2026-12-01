@@ -126,19 +126,19 @@ def output_stems(projects: dict[str, Path]) -> dict[str, str]:
 
 def object_map(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
-        raise ValueError("Invalid manifest object")
+        raise TypeError("Invalid manifest object")
     return cast(dict[str, object], value)
 
 
 def string_value(value: object) -> str:
     if not isinstance(value, str):
-        raise ValueError("Invalid manifest string")
+        raise TypeError("Invalid manifest string")
     return value
 
 
 def integer_value(value: object) -> int:
     if not isinstance(value, int) or isinstance(value, bool):
-        raise ValueError("Invalid manifest integer")
+        raise TypeError("Invalid manifest integer")
     return value
 
 
@@ -154,7 +154,7 @@ def read_record(raw: object) -> Record:
     fingerprint = object_map(obj["source"])
     notes = obj["warnings"]
     if not isinstance(notes, list):
-        raise ValueError("Invalid manifest warnings")
+        raise TypeError("Invalid manifest warnings")
     return Record(
         validate_run_id(string_value(obj["run_id"])),
         safe_component(string_value(obj["stem"])),
@@ -476,8 +476,10 @@ def summary_text(
         f"Weekly MPP snapshot: {paths.run_id}",
         f"Status: {'FAILED PROJECTS' if actions['failed'] else 'COMPLETE'}",
         f"Started: {started}; finished: {finished}",
-        f"Projects: {len(results)}; converted: {actions['converted']}; reused: {actions['reused']}; "
-        f"failed: {actions['failed']}",
+        (
+            f"Projects: {len(results)}; converted: {actions['converted']}; reused: {actions['reused']}; "
+            f"failed: {actions['failed']}"
+        ),
         "Source changes: " + ", ".join(f"{key}={count}" for key, count in sorted(changes.items())),
         "P6 import/rescheduling has not been verified by this script.",
         f"Detailed log: {paths.log}",
