@@ -15,7 +15,7 @@ import tempfile
 import warnings
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -308,7 +308,7 @@ class RunPaths:
 
 
 @contextmanager
-def archive_lock(root: Path) -> Iterator[None]:
+def archive_lock(root: Path) -> Generator[None, None, None]:
     state = root / "state"
     state.mkdir(parents=True, exist_ok=True)
     lock = state / ".weekly.lock"
@@ -325,7 +325,7 @@ def archive_lock(root: Path) -> Iterator[None]:
 
 
 @contextmanager
-def run_logging(path: Path) -> Iterator[None]:
+def run_logging(path: Path) -> Generator[None, None, None]:
     file_handler = logging.FileHandler(path, mode="x", encoding="utf-8")
     console = logging.StreamHandler(sys.stderr)
     file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-8s %(message)s"))
