@@ -24,7 +24,9 @@ Pre-alpha. The mapping handles automatically scheduled, forward-scheduled activi
 
 Nonzero-duration Project milestones become ordinary activities to retain dates and duration. Manual summaries become WBS nodes; their entered summary dates are not retained. Zero-lag finish-to-start summary links expand to relationships between descendant activities. These transformations emit warnings; see [Mapping](docs/MAPPING.md). P6 import and rescheduling fidelity remain unverified. Do not use an unqualified conversion for a contractual submission. [Local acceptance evidence](docs/ACCEPTANCE.md) records the installed-Project trial without publishing its business schedule.
 
-Batch conversion, reporting and archive workflows are outside the MVP.
+## Optional weekly snapshots
+
+The separate `mpp-weekly-snapshot` command copies a configured list of MPPs into dated MPP/XML/XER directories and reuses verified unchanged conversions. It records detailed logs, change summaries and per-project failures. See [weekly snapshot workflow](docs/WEEKLY_SNAPSHOTS.md). It does not change the single-file MVP.
 
 [Roadmap #1](https://github.com/phantom-branch/mpp-to-p6/issues/1) · [Mapping](docs/MAPPING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
