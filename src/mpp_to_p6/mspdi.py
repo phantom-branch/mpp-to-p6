@@ -440,7 +440,12 @@ def expand_summary_links(tasks: dict[int, Task]) -> dict[int, Task]:
             parent = tasks[parent].parent
     links: dict[int, list[Link]] = {uid: [] for uid in tasks}
     for task in tasks.values():
+        direct_keys: set[tuple[int, int]] = set()
         for link in task.links:
+            key = (link.predecessor, link.kind)
+            if link.predecessor == task.uid or key in direct_keys:
+                raise ValueError(f"Task {task.uid}: self/duplicate predecessor")
+            direct_keys.add(key)
             if link.predecessor not in tasks:
                 raise ValueError(f"Task {task.uid}: missing predecessor")
             summary = task.summary or tasks[link.predecessor].summary
@@ -452,12 +457,15 @@ def expand_summary_links(tasks: dict[int, Task]) -> dict[int, Task]:
                 raise ValueError("Relationship references an empty summary")
             if summary:
                 warnings.warn(
-                    "Zero-lag FS summary relationship expanded to descendant activity barriers.", stacklevel=2
+                    f"Zero-lag FS summary relationship {link.predecessor} -> {task.uid} expanded to descendant activity barriers.",
+                    stacklevel=2,
                 )
             for successor in successors:
                 for predecessor in predecessors:
                     expanded = Link(predecessor, link.kind, link.lag_hours)
-                    if summary and expanded in links[successor]:
+                    # An explicit leaf link can follow an identical generated link (or vice versa).
+                    # Original duplicate relationships were checked above; only identical expanded links coalesce.
+                    if expanded in links[successor]:
                         continue
                     links[successor].append(expanded)
     return {uid: replace(task, links=tuple(links[uid])) for uid, task in tasks.items()}

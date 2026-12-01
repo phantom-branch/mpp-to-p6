@@ -200,3 +200,38 @@ def test_failed_xer_write_preserves_output_and_removes_candidate(tmp_path: Path)
         convert(src, dst)
     assert dst.read_bytes() == b"previous"
     assert not list(tmp_path.glob(".mpp-to-p6-*"))
+
+
+@pytest.mark.parametrize("summary_first", [True, False])
+def test_summary_and_explicit_leaf_link_coalesce(tmp_path: Path, summary_first: bool) -> None:
+    link = "<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type></PredecessorLink>"
+    root = ET.fromstring(schedule(link=link if summary_first else ""))
+    tasks = root.find(NS + "Tasks")
+    assert tasks is not None
+    summary = ET.fromstring(
+        f'<Task xmlns="http://schemas.microsoft.com/project"><UID>10</UID><Name>Summary</Name>'
+        f"<OutlineLevel>1</OutlineLevel><Summary>1</Summary>"
+        f"<Start>{DATE}</Start><Finish>{FINISH}</Finish><Duration>PT8H</Duration>"
+        f"{link if summary_first else ''}</Task>"
+    )
+    tasks.insert(1 if summary_first else 0, summary)
+    child = tasks[2] if summary_first else tasks[1]
+    level = child.find(NS + "OutlineLevel")
+    assert level is not None
+    level.text = "2"
+    if not summary_first:
+        # The source leaf relationship is encountered before a later summary predecessor.
+        # Task 1 is now a descendant of summary 10, and task 2 follows that summary.
+        append_xml(tasks[2], link)
+        append_xml(tasks[2], "<PredecessorLink><PredecessorUID>10</PredecessorUID></PredecessorLink>")
+    with pytest.warns(UserWarning, match="summary relationship"):
+        project = read_project(save_xml(tmp_path, root))
+    assert len(project.tasks[2].links) == 1
+    assert project.tasks[2].links[0].predecessor == 1
+
+
+def test_duplicate_source_links_still_refused(tmp_path: Path) -> None:
+    link = "<PredecessorLink><PredecessorUID>1</PredecessorUID></PredecessorLink>"
+    root = ET.fromstring(schedule(link=link + link))
+    with pytest.raises(ValueError, match="duplicate predecessor"):
+        read_project(save_xml(tmp_path, root))
