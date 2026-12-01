@@ -17,6 +17,7 @@ dev = ["pytest", "ruff", "pyright", "build"]
 
 [project.scripts]
 mpp-to-p6 = "mpp_to_p6.cli:main"
+mpp-weekly-snapshot = "mpp_to_p6.weekly:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -21,3 +21,4 @@ jobs:
       - run: python -m build
       - run: python -m pip install --force-reinstall --no-deps dist/*.whl
       - run: mpp-to-p6 --help
+      - run: mpp-weekly-snapshot --help
