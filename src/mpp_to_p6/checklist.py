@@ -40,9 +40,9 @@ NATIVE_REVIEW = (
 class Checklist:
     """Local text report; a successful export is not a client sign-off."""
 
-    errors: list[str] = field(default_factory=list)
-    review: list[str] = field(default_factory=list)
-    facts: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list[str])
+    review: list[str] = field(default_factory=list[str])
+    facts: list[str] = field(default_factory=list[str])
 
     def render(self, outcome: str) -> str:
         lines = [
