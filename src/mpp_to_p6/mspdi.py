@@ -160,7 +160,7 @@ def read_calendar(node: ET.Element) -> Calendar:
 
 def read_task(node: ET.Element, parent: int, default_calendar: int) -> Task:
     uid = int(value(node, "UID"))
-    for tag in ("Manual", "ExternalTask", "Recurring", "IsSubproject", "IsPublishedSubproject", "Rollup"):
+    for tag in ("Manual", "ExternalTask", "Recurring", "IsSubproject", "IsPublishedSubproject"):
         if flag(node, tag):
             raise ValueError(f"Task {uid}: unsupported {tag}")
     if not flag(node, "Active", True) or moment(node, "Deadline") or moment(node, "Stop") or moment(node, "Resume"):

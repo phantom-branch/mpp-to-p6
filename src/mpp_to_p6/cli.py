@@ -38,7 +38,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         convert(args.source, args.destination)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - CLI boundary includes COM and XML errors
         print(f"Conversion failed: {exc}", file=sys.stderr)
         return 1
     print(f"Created experimental XER: {args.destination}; native P6 acceptance pending.")
