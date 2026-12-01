@@ -510,7 +510,9 @@ def summary_text(
             lines.append("  No differences in tracked schedule fields.")
         else:
             for section, delta in result.delta.items():
-                lines.append(f"  {section}: +{len(delta.added)} / -{len(delta.removed)} / changed {len(delta.modified)}")
+                lines.append(
+                    f"  {section}: +{len(delta.added)} / -{len(delta.removed)} / changed {len(delta.modified)}"
+                )
                 for uid, values in delta.added.items():
                     lines.append(f"    + UID {uid}: {short(values.get('Name', values.get('TaskUID')))}")
                 for uid, values in delta.removed.items():
