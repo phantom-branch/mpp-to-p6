@@ -9,3 +9,5 @@ Modified/translated 2026-12-01:
 - `src/mpp_to_p6/mspdi.py`: MSPDI field interpretation informed by `src/main/java/org/mpxj/mspdi/MSPDIReader.java`, `DatatypeConverter.java`, and `src/main/java/org/mpxj/RelationType.java`; simplified Python XML parsing and explicit admission rules.
 
 Upstream Java files reviewed carry LGPL-2.1-or-later notices. Preserve these attributions when extending the port. No MPXJ fixture or third-party dependency code is copied.
+
+Acceptance-driven extensions, 2026-12-01: `mspdi.py` now resolves inherited calendars, coalesces legacy/modern daily exception ranges, admits null duration display formats (reviewed against the pinned `DatatypeConverter.java`), and validates a narrow work-assignment profile. `xer.py` selectively translates the `RESOURCE_COLUMNS` and `RESOURCE_ASSIGNMENT_COLUMNS` mappings in the pinned `PrimaveraXERFileWriter.java` for RSRC/TASKRSRC. Python validation, summary FS barrier expansion and warning rules are original adaptations, not a port of MPXJ's scheduling engine. Business schedules used locally are not bundled or published.

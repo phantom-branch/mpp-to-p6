@@ -20,7 +20,9 @@ mpp-to-p6 programme.xml programme.xer
 
 ## MVP limits
 
-Pre-alpha. The first mapping profile handles unresourced, automatically scheduled, forward-scheduled activities, summary hierarchy, complete weekly calendar hours (including split shifts), single-day exceptions, all four relationship types and ordinary working-time lag. It maps ordinary constraints, basic actual dates and remaining duration, and distinguishes start/finish milestones by a documented heuristic. Unsupported scheduling features are refused, rather than silently dropped. Notes, custom fields, baseline data, costs and resource information are not exported. This is a schedule-only candidate, not a P6 CPM implementation. Native P6 import and rescheduling fidelity are not yet verified. Do not use an unqualified conversion for a contractual submission.
+Pre-alpha. The mapping handles automatically scheduled, forward-scheduled activities, summary hierarchy, weekly calendar hours (including split shifts), inherited calendars and contiguous daily holiday ranges. It maps all four activity relationship types, working-time lag, ordinary constraints, basic actual dates and remaining duration. Flat, unstarted work-resource assignments are supported when resource and activity calendars match. Other scheduling-significant features are refused. Notes, custom fields, baseline data and costs are not exported.
+
+Nonzero-duration Project milestones become ordinary activities to retain dates and duration. Manual summaries become WBS nodes; their entered summary dates are not retained. Zero-lag finish-to-start summary links expand to relationships between descendant activities. These transformations emit warnings; see [Mapping](docs/MAPPING.md). P6 import and rescheduling fidelity remain unverified. Do not use an unqualified conversion for a contractual submission. [Local acceptance evidence](docs/ACCEPTANCE.md) records the installed-Project trial without publishing its business schedule.
 
 Batch conversion, reporting and archive workflows are outside the MVP.
 

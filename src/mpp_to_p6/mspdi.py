@@ -7,10 +7,12 @@
 from __future__ import annotations
 
 import re
+import warnings
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
-from datetime import date, datetime, time
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 NS = "{http://schemas.microsoft.com/project}"
@@ -125,48 +127,96 @@ class Project:
     symbol: str
     calendars: dict[int, Calendar]
     tasks: dict[int, Task]
+    resources: dict[int, Resource]
+    assignments: tuple[Assignment, ...]
 
 
-def read_calendar(node: ET.Element) -> Calendar:
+@dataclass(frozen=True)
+class Resource:
+    uid: int
+    name: str
+    calendar: int
+    units: Decimal
+
+
+@dataclass(frozen=True)
+class Assignment:
+    uid: int
+    task: int
+    resource: int
+    units: Decimal
+    work: Decimal
+
+
+def exception_days(node: ET.Element) -> tuple[date, ...]:
+    period = node.find(NS + "TimePeriod")
+    if period is None:
+        raise ValueError("Calendar exception missing dates")
+    start = datetime.fromisoformat(value(period, "FromDate")).date()
+    finish = datetime.fromisoformat(value(period, "ToDate")).date()
+    count = (finish - start).days + 1
+    if not 1 <= count <= 36600:
+        raise ValueError("Invalid or excessive calendar exception range")
+    # Project exports daily date ranges both as legacy DayType=0 and Exceptions.
+    if int(value(node, "Type", "1")) != 1 or int(value(node, "Period", "1")) != 1:
+        raise ValueError("Only contiguous daily calendar exceptions supported")
+    if value(node, "Occurrences") and int(value(node, "Occurrences")) != count:
+        raise ValueError("Calendar exception recurrence does not match its date range")
+    return tuple(start + timedelta(days=i) for i in range(count))
+
+
+def read_calendar(node: ET.Element, base: Calendar | None = None) -> Calendar:
     uid = int(value(node, "UID"))
-    if int(value(node, "BaseCalendarUID", "-1")) not in {-1, uid} or children(node, "WorkWeeks/WorkWeek"):
-        raise ValueError(f"Calendar {uid}: inheritance or alternate work weeks are unsupported")
-    days: dict[int, Hours] = {}
-    exceptions: dict[date, Hours] = {}
+    if children(node, "WorkWeeks/WorkWeek"):
+        raise ValueError(f"Calendar {uid}: alternate work weeks are unsupported")
+    days: dict[int, Hours] = dict(base.days) if base else {}
+    exceptions: dict[date, Hours] = dict(base.exceptions) if base else {}
+    seen: set[int] = set()
+    dated: list[ET.Element] = []
     for day in children(node, "WeekDays/WeekDay"):
         index = int(value(day, "DayType"))
-        if index not in range(1, 8) or index in days:
+        if index == 0:
+            dated.append(day)
+            continue
+        if index not in range(1, 8) or index in seen:
             raise ValueError(f"Calendar {uid}: invalid/duplicate weekday {index}")
         hours = periods(day)
         if flag(day, "DayWorking") != bool(hours):
             raise ValueError(f"Calendar {uid}: inconsistent weekday hours")
         days[index] = hours
+        seen.add(index)
     if set(days) != set(range(1, 8)):
         raise ValueError(f"Calendar {uid}: explicit seven weekdays required")
-    for exception in children(node, "Exceptions/Exception"):
-        period = exception.find(NS + "TimePeriod")
-        if period is None:
-            raise ValueError(f"Calendar {uid}: missing exception dates")
-        start = datetime.fromisoformat(value(period, "FromDate")).date()
-        finish = datetime.fromisoformat(value(period, "ToDate")).date()
-        if start != finish or start in exceptions or int(value(exception, "Occurrences", "1")) > 1:
-            raise ValueError(f"Calendar {uid}: only unique single-day exceptions supported")
+    local_exceptions: dict[date, Hours] = {}
+    for exception in dated + children(node, "Exceptions/Exception"):
         hours = periods(exception)
         if flag(exception, "DayWorking") != bool(hours):
             raise ValueError(f"Calendar {uid}: inconsistent exception hours")
-        exceptions[start] = hours
-    return Calendar(uid, value(node, "Name"), days, exceptions)
+        for day_date in exception_days(exception):
+            if day_date in local_exceptions and local_exceptions[day_date] != hours:
+                raise ValueError(f"Calendar {uid}: conflicting exceptions")
+            local_exceptions[day_date] = hours
+    exceptions.update(local_exceptions)
+    return Calendar(uid, node.findtext(NS + "Name", ""), days, exceptions)
 
 
 def read_task(node: ET.Element, parent: int, default_calendar: int) -> Task:
     uid = int(value(node, "UID"))
-    for tag in ("Manual", "ExternalTask", "Recurring", "IsSubproject", "IsPublishedSubproject"):
+    summary = flag(node, "Summary")
+    if flag(node, "Manual") and not summary:
+        raise ValueError(f"Task {uid}: unsupported Manual")
+    if flag(node, "Manual") and summary:
+        warnings.warn(f"Task {uid}: manual summary exported as WBS; summary dates are not retained.", stacklevel=2)
+    for tag in ("ExternalTask", "Recurring", "IsSubproject", "IsPublishedSubproject"):
         if flag(node, tag):
             raise ValueError(f"Task {uid}: unsupported {tag}")
     if not flag(node, "Active", True) or moment(node, "Deadline") or moment(node, "Stop") or moment(node, "Resume"):
         raise ValueError(f"Task {uid}: inactive, deadline or split/progress-stop semantics unsupported")
-    if int(value(node, "DurationFormat", "7")) not in WORKING_UNITS:
+    # 21 is the null display format emitted by desktop Project, not elapsed time.
+    if int(value(node, "DurationFormat", "7")) not in WORKING_UNITS | {21}:
         raise ValueError(f"Task {uid}: unsupported duration format")
+    if Decimal(value(node, "LevelingDelay", "0")) != 0:
+        raise ValueError(f"Task {uid}: resource leveling delay unsupported")
     calendar = int(value(node, "CalendarUID", "-1"))
     links: list[Link] = []
     for link in children(node, "PredecessorLink"):
@@ -182,7 +232,6 @@ def read_task(node: ET.Element, parent: int, default_calendar: int) -> Task:
     percent = int(value(node, "PercentComplete", "0"))
     actual_start, actual_finish = moment(node, "ActualStart"), moment(node, "ActualFinish")
     remaining = duration(value(node, "RemainingDuration", value(node, "Duration")))
-    summary = flag(node, "Summary")
     milestone = flag(node, "Milestone")
     constraint = int(value(node, "ConstraintType", "0"))
     task_type = int(value(node, "Type", "0"))
@@ -196,10 +245,15 @@ def read_task(node: ET.Element, parent: int, default_calendar: int) -> Task:
             raise ValueError(f"Task {uid}: missing actual dates")
         if actual_finish is not None and (actual_start is None or percent != 100 or remaining != 0):
             raise ValueError(f"Task {uid}: inconsistent completion")
-        if milestone != (length == 0):
-            raise ValueError(f"Task {uid}: inconsistent milestone duration")
+        if milestone and length > 0:
+            warnings.warn(
+                f"Task {uid}: nonzero-duration milestone exported as an activity to retain dates and duration.",
+                stacklevel=2,
+            )
+        if length == 0 and start != finish:
+            raise ValueError(f"Task {uid}: zero-duration activity has different start and finish")
     return Task(
-        uid, value(node, "Name"), value(node, "OutlineNumber"), parent, summary, milestone,
+        uid, node.findtext(NS + "Name", ""), value(node, "OutlineNumber"), parent, summary, milestone,
         default_calendar if calendar == -1 else calendar, start, finish, length, remaining, task_type,
         constraint, constraint_date, actual_start, actual_finish, percent, tuple(links),
     )
@@ -211,11 +265,27 @@ def read_project(path: Path) -> Project:
         raise ValueError("Expected Microsoft Project MSPDI XML")
     if not flag(root, "ScheduleFromStart", True):
         raise ValueError("Backward scheduled projects are unsupported")
-    if children(root, "Assignments/Assignment"):
-        raise ValueError("Resource-assigned schedules are outside the MVP mapping")
     default_calendar = int(value(root, "CalendarUID"))
     calendar_nodes = children(root, "Calendars/Calendar")
-    calendars = {c.uid: c for c in map(read_calendar, calendar_nodes)}
+    calendar_elements = {int(value(c, "UID")): c for c in calendar_nodes}
+    calendars: dict[int, Calendar] = {}
+    resolving: set[int] = set()
+
+    def resolve_calendar(uid: int) -> Calendar:
+        if uid in calendars:
+            return calendars[uid]
+        if uid not in calendar_elements or uid in resolving:
+            raise ValueError("Missing or cyclic base calendar")
+        resolving.add(uid)
+        node = calendar_elements[uid]
+        base_uid = int(value(node, "BaseCalendarUID", "-1"))
+        base = resolve_calendar(base_uid) if base_uid != -1 else None
+        calendars[uid] = read_calendar(node, base)
+        resolving.remove(uid)
+        return calendars[uid]
+
+    for uid in calendar_elements:
+        resolve_calendar(uid)
     if len(calendars) != len(calendar_nodes) or default_calendar not in calendars:
         raise ValueError("Missing project calendar or duplicate calendar UID")
     tasks: dict[int, Task] = {}
@@ -236,6 +306,7 @@ def read_project(path: Path) -> Project:
             parents.append(uid)
     if not any(not t.summary for t in tasks.values()):
         raise ValueError("No activities found")
+    tasks = expand_summary_links(tasks)
     for task in tasks.values():
         seen: set[tuple[int, int]] = set()
         for link in task.links:
@@ -245,6 +316,10 @@ def read_project(path: Path) -> Project:
             if link.predecessor == task.uid or key in seen:
                 raise ValueError(f"Task {task.uid}: self/duplicate predecessor")
             seen.add(key)
+    try:
+        tuple(TopologicalSorter({uid: {link.predecessor for link in task.links} for uid, task in tasks.items()}).static_order())
+    except CycleError as exc:
+        raise ValueError("Cyclic activity relationships") from exc
     start, finish = required_moment(root, "StartDate"), required_moment(root, "FinishDate")
     status = moment(root, "StatusDate")
     if status is None and any(t.actual_start is not None for t in tasks.values() if not t.summary):
@@ -257,8 +332,97 @@ def read_project(path: Path) -> Project:
     )
     if min(day, week, month) <= 0 or finish < start:
         raise ValueError("Invalid project dates or time-unit defaults")
+    resources, assignments = read_resources(root, tasks, calendars, default_calendar)
     return Project(
-        value(root, "Title") or value(root, "Name") or path.stem, start, finish, status,
+        root.findtext(NS + "Title") or root.findtext(NS + "Name") or path.stem, start, finish, status,
         default_calendar, day, week, month, value(root, "CurrencyCode", "AUD"),
-        value(root, "CurrencySymbol", "$"), calendars, tasks,
+        value(root, "CurrencySymbol", "$"), calendars, tasks, resources, assignments,
     )
+
+
+def read_resources(
+    root: ET.Element, tasks: dict[int, Task], calendars: dict[int, Calendar], default_calendar: int,
+) -> tuple[dict[int, Resource], tuple[Assignment, ...]]:
+    """Admit flat, unstarted work assignments whose calendar matches the activity."""
+    nodes = children(root, "Resources/Resource")
+    resource_nodes = {int(value(n, "UID")): n for n in nodes}
+    if len(resource_nodes) != len(nodes):
+        raise ValueError("Duplicate resource UID")
+    resources: dict[int, Resource] = {}
+    assignments: list[Assignment] = []
+    seen: set[int] = set()
+    for node in children(root, "Assignments/Assignment"):
+        resource_uid = int(value(node, "ResourceUID"))
+        # Desktop Project's synthetic 'unassigned' work is not a resource assignment.
+        if resource_uid == -65535:
+            continue
+        uid, task_uid = int(value(node, "UID")), int(value(node, "TaskUID"))
+        if uid in seen or task_uid not in tasks or resource_uid not in resource_nodes:
+            raise ValueError("Duplicate assignment UID or missing task/resource")
+        seen.add(uid)
+        task, resource = tasks[task_uid], resource_nodes[resource_uid]
+        if flag(resource, "IsInactive") or children(resource, "AvailabilityPeriods/AvailabilityPeriod"):
+            raise ValueError("Inactive resources and variable resource availability unsupported")
+        calendar = int(value(resource, "CalendarUID", str(default_calendar)))
+        if calendar == -1:
+            calendar = default_calendar
+        if int(value(resource, "Type", "1")) != 1 or calendar not in calendars:
+            raise ValueError("Only work resources with known calendars supported")
+        a, b = calendars[calendar], calendars[task.calendar]
+        if a.days != b.days or a.exceptions != b.exceptions:
+            raise ValueError("Resource and activity calendars differ; intersection mapping unsupported")
+        units = Decimal(value(node, "Units", "1"))
+        work = duration(value(node, "Work", "PT0S"))
+        if task.summary or task.actual_start or units <= 0 or work != task.duration * units:
+            raise ValueError("Only flat, unstarted leaf work assignments supported")
+        if required_moment(node, "Start") != task.start or required_moment(node, "Finish") != task.finish:
+            raise ValueError("Assignment and activity dates differ")
+        for tag in ("Delay", "LevelingDelay", "WorkContour"):
+            if Decimal(value(node, tag, "0")) != 0:
+                raise ValueError(f"Assignment {uid}: unsupported {tag}")
+        for tag in ("ActualWork", "OvertimeWork", "ActualOvertimeWork"):
+            if duration(value(node, tag, "PT0S")) != 0:
+                raise ValueError(f"Assignment {uid}: actual/overtime work unsupported")
+        if duration(value(node, "RemainingWork", value(node, "Work", "PT0S"))) != work:
+            raise ValueError("Assignment remaining work differs from planned work")
+        capacity = Decimal(value(resource, "MaxUnits", "1"))
+        if not capacity.is_finite() or capacity <= 0:
+            raise ValueError("Invalid resource maximum units")
+        resources[resource_uid] = Resource(resource_uid, resource.findtext(NS + "Name", ""), calendar, capacity)
+        assignments.append(Assignment(uid, task_uid, resource_uid, units, work))
+    return resources, tuple(assignments)
+
+
+def expand_summary_links(tasks: dict[int, Task]) -> dict[int, Task]:
+    """A zero-lag summary FS barrier requires every successor leaf after every predecessor leaf."""
+    leaves: dict[int, list[int]] = {uid: [] for uid, task in tasks.items() if task.summary}
+    for task in tasks.values():
+        if task.summary:
+            if task.constraint != 0:
+                raise ValueError(f"Summary {task.uid}: constraints cannot be represented by WBS")
+            continue
+        parent = task.parent
+        while parent:
+            leaves[parent].append(task.uid)
+            parent = tasks[parent].parent
+    links: dict[int, list[Link]] = {uid: [] for uid in tasks}
+    for task in tasks.values():
+        for link in task.links:
+            if link.predecessor not in tasks:
+                raise ValueError(f"Task {task.uid}: missing predecessor")
+            summary = task.summary or tasks[link.predecessor].summary
+            if summary and (link.kind != 1 or link.lag_hours != 0):
+                raise ValueError("Only zero-lag FS summary relationships can be expanded")
+            successors = leaves[task.uid] if task.summary else [task.uid]
+            predecessors = leaves[link.predecessor] if tasks[link.predecessor].summary else [link.predecessor]
+            if not successors or not predecessors:
+                raise ValueError("Relationship references an empty summary")
+            if summary:
+                warnings.warn("Zero-lag FS summary relationship expanded to descendant activity barriers.", stacklevel=2)
+            for successor in successors:
+                for predecessor in predecessors:
+                    expanded = Link(predecessor, link.kind, link.lag_hours)
+                    if summary and expanded in links[successor]:
+                        continue
+                    links[successor].append(expanded)
+    return {uid: replace(task, links=tuple(links[uid])) for uid, task in tasks.items()}

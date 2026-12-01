@@ -102,6 +102,13 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
               Decimal(project.minutes_day * project.days_month * 12) / 60, "N", calendar_data(c))
              for c in project.calendars.values()],
         )
+        w.table(
+            "RSRC",
+            "rsrc_id clndr_id rsrc_name rsrc_short_name def_qty_per_hr cost_qty_type active_flag "
+            "auto_compute_act_flag def_cost_qty_link_flag curr_id rsrc_type",
+            [(r.uid, r.calendar, r.name, f"R{r.uid}", r.units, "QT_Hour", "Y", "N", "N", 1, "RT_Labor")
+             for r in project.resources.values()],
+        )
         # Use a positive root ID distinct from every source task UID.
         root = max(project.tasks) + 1
         wbs: list[tuple[Field, ...]] = [(root, 1, 0, "Y", "WS_Open", project_code, project.name, None)]
@@ -112,7 +119,7 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
             if task.summary:
                 wbs.append((task.uid, 1, seq, "N", "WS_Open", task.outline, task.name, parent))
                 continue
-            activity_type = ("TT_FinMile" if task.links else "TT_Mile") if task.milestone else "TT_Task"
+            activity_type = ("TT_FinMile" if task.links else "TT_Mile") if task.duration == 0 else "TT_Task"
             status = ("TK_Complete" if task.actual_finish else "TK_Active" if task.actual_start else "TK_NotStart")
             activities.append((
                 task.uid, 1, parent, task.calendar, 0, "CP_Drtn", activity_type,
@@ -130,4 +137,13 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
             "early_start_date early_end_date target_start_date target_end_date cstr_type cstr_date", activities,
         )
         w.table("TASKPRED", "task_pred_id task_id pred_task_id proj_id pred_proj_id pred_type lag_hr_cnt", predecessors)
+        w.table(
+            "TASKRSRC",
+            "taskrsrc_id task_id proj_id rsrc_id remain_qty target_qty remain_qty_per_hr target_qty_per_hr "
+            "act_reg_qty act_ot_qty target_lag_drtn_hr_cnt relag_drtn_hr_cnt target_start_date target_end_date "
+            "rollup_dates_flag cost_qty_link_flag rsrc_type",
+            [(a.uid, a.task, 1, a.resource, a.work, a.work, a.units, a.units, 0, 0, 0, 0,
+              project.tasks[a.task].start, project.tasks[a.task].finish, "Y", "N", "RT_Labor")
+             for a in project.assignments],
+        )
         w.line(("%E",))
