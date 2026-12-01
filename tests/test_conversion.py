@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -33,8 +34,10 @@ def schedule(*, extra: str = "", link: str = "") -> str:
 
 def test_conversion(tmp_path: Path) -> None:
     src, dst = tmp_path / "source.xml", tmp_path / "result.xer"
-    xml = schedule(link="<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>3</Type>"
-                   "<LinkLag>600</LinkLag><LagFormat>5</LagFormat></PredecessorLink>")
+    xml = schedule(
+        link="<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>3</Type>"
+        "<LinkLag>600</LinkLag><LagFormat>5</LagFormat></PredecessorLink>"
+    )
     src.write_text(xml, encoding="utf-8")
     convert(src, dst)
     assert src.read_text(encoding="utf-8") == xml
@@ -84,11 +87,14 @@ def test_desktop_calendar_ranges_and_inheritance(tmp_path: Path) -> None:
     base = calendars[0]
     days = base.find(NS + "WeekDays")
     assert days is not None
-    period = ("<DayWorking>0</DayWorking><TimePeriod><FromDate>2026-12-24T00:00:00</FromDate>"
-              "<ToDate>2026-12-26T23:59:00</ToDate></TimePeriod>")
+    period = (
+        "<DayWorking>0</DayWorking><TimePeriod><FromDate>2026-12-24T00:00:00</FromDate>"
+        "<ToDate>2026-12-26T23:59:00</ToDate></TimePeriod>"
+    )
     append_xml(days, f"<WeekDay><DayType>0</DayType>{period}</WeekDay>")
-    append_xml(base, f"<Exceptions><Exception>{period}<Type>1</Type><Occurrences>3</Occurrences>"
-                     "</Exception></Exceptions>")
+    append_xml(
+        base, f"<Exceptions><Exception>{period}<Type>1</Type><Occurrences>3</Occurrences></Exception></Exceptions>"
+    )
     append_xml(calendars, "<Calendar><UID>2</UID><Name>Inherited</Name><BaseCalendarUID>1</BaseCalendarUID></Calendar>")
     project = read_project(save_xml(tmp_path, root))
     assert project.calendars[1].days == project.calendars[2].days
@@ -124,10 +130,12 @@ def test_summary_fs_expansion(tmp_path: Path) -> None:
     root = ET.fromstring(schedule())
     tasks = root.find(NS + "Tasks")
     assert tasks is not None
-    summary = ET.fromstring(f'<Task xmlns="http://schemas.microsoft.com/project"><UID>10</UID><Name>Summary</Name>'
-                           f'<OutlineLevel>1</OutlineLevel><Summary>1</Summary><Manual>1</Manual>'
-                           f'<Start>{DATE}</Start><Finish>{FINISH}</Finish><Duration>PT8H</Duration>'
-                           '</Task>')
+    summary = ET.fromstring(
+        f'<Task xmlns="http://schemas.microsoft.com/project"><UID>10</UID><Name>Summary</Name>'
+        f"<OutlineLevel>1</OutlineLevel><Summary>1</Summary><Manual>1</Manual>"
+        f"<Start>{DATE}</Start><Finish>{FINISH}</Finish><Duration>PT8H</Duration>"
+        "</Task>"
+    )
     tasks.insert(1, summary)
     level = tasks[2].find(NS + "OutlineLevel")
     assert level is not None
@@ -147,12 +155,18 @@ def test_summary_fs_expansion(tmp_path: Path) -> None:
 
 def test_flat_work_assignments(tmp_path: Path) -> None:
     root = ET.fromstring(schedule())
-    append_xml(root, "<Resources><Resource><UID>6</UID><Name>Worker</Name><Type>1</Type>"
-                     "<CalendarUID>1</CalendarUID></Resource></Resources>")
-    append_xml(root, f"<Assignments><Assignment><UID>100</UID><TaskUID>1</TaskUID><ResourceUID>6</ResourceUID>"
-                     f"<Units>0.5</Units><Work>PT4H</Work><Start>{DATE}</Start><Finish>{FINISH}</Finish>"
-                     "</Assignment><Assignment><UID>101</UID><TaskUID>2</TaskUID><ResourceUID>-65535</ResourceUID>"
-                     "</Assignment></Assignments>")
+    append_xml(
+        root,
+        "<Resources><Resource><UID>6</UID><Name>Worker</Name><Type>1</Type>"
+        "<CalendarUID>1</CalendarUID></Resource></Resources>",
+    )
+    append_xml(
+        root,
+        f"<Assignments><Assignment><UID>100</UID><TaskUID>1</TaskUID><ResourceUID>6</ResourceUID>"
+        f"<Units>0.5</Units><Work>PT4H</Work><Start>{DATE}</Start><Finish>{FINISH}</Finish>"
+        "</Assignment><Assignment><UID>101</UID><TaskUID>2</TaskUID><ResourceUID>-65535</ResourceUID>"
+        "</Assignment></Assignments>",
+    )
     src = save_xml(tmp_path, root)
     project = read_project(src)
     assert len(project.resources) == len(project.assignments) == 1
@@ -176,3 +190,13 @@ def test_relationship_cycle_refused(tmp_path: Path) -> None:
     append_xml(first, "<PredecessorLink><PredecessorUID>2</PredecessorUID></PredecessorLink>")
     with pytest.raises(ValueError, match="Cyclic"):
         read_project(save_xml(tmp_path, root))
+
+
+def test_failed_xer_write_preserves_output_and_removes_candidate(tmp_path: Path) -> None:
+    src, dst = tmp_path / "source.xml", tmp_path / "result.xer"
+    src.write_text(schedule().replace("<Name>A</Name>", "<Name>\u96ea</Name>"), encoding="utf-8")
+    dst.write_bytes(b"previous")
+    with pytest.raises(UnicodeEncodeError):
+        convert(src, dst)
+    assert dst.read_bytes() == b"previous"
+    assert not list(tmp_path.glob(".mpp-to-p6-*"))

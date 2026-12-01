@@ -253,9 +253,24 @@ def read_task(node: ET.Element, parent: int, default_calendar: int) -> Task:
         if length == 0 and start != finish:
             raise ValueError(f"Task {uid}: zero-duration activity has different start and finish")
     return Task(
-        uid, node.findtext(NS + "Name", ""), value(node, "OutlineNumber"), parent, summary, milestone,
-        default_calendar if calendar == -1 else calendar, start, finish, length, remaining, task_type,
-        constraint, constraint_date, actual_start, actual_finish, percent, tuple(links),
+        uid,
+        node.findtext(NS + "Name", ""),
+        value(node, "OutlineNumber"),
+        parent,
+        summary,
+        milestone,
+        default_calendar if calendar == -1 else calendar,
+        start,
+        finish,
+        length,
+        remaining,
+        task_type,
+        constraint,
+        constraint_date,
+        actual_start,
+        actual_finish,
+        percent,
+        tuple(links),
     )
 
 
@@ -317,7 +332,11 @@ def read_project(path: Path) -> Project:
                 raise ValueError(f"Task {task.uid}: self/duplicate predecessor")
             seen.add(key)
     try:
-        tuple(TopologicalSorter({uid: {link.predecessor for link in task.links} for uid, task in tasks.items()}).static_order())
+        tuple(
+            TopologicalSorter(
+                {uid: {link.predecessor for link in task.links} for uid, task in tasks.items()}
+            ).static_order()
+        )
     except CycleError as exc:
         raise ValueError("Cyclic activity relationships") from exc
     start, finish = required_moment(root, "StartDate"), required_moment(root, "FinishDate")
@@ -334,14 +353,28 @@ def read_project(path: Path) -> Project:
         raise ValueError("Invalid project dates or time-unit defaults")
     resources, assignments = read_resources(root, tasks, calendars, default_calendar)
     return Project(
-        root.findtext(NS + "Title") or root.findtext(NS + "Name") or path.stem, start, finish, status,
-        default_calendar, day, week, month, value(root, "CurrencyCode", "AUD"),
-        value(root, "CurrencySymbol", "$"), calendars, tasks, resources, assignments,
+        root.findtext(NS + "Title") or root.findtext(NS + "Name") or path.stem,
+        start,
+        finish,
+        status,
+        default_calendar,
+        day,
+        week,
+        month,
+        value(root, "CurrencyCode", "AUD"),
+        value(root, "CurrencySymbol", "$"),
+        calendars,
+        tasks,
+        resources,
+        assignments,
     )
 
 
 def read_resources(
-    root: ET.Element, tasks: dict[int, Task], calendars: dict[int, Calendar], default_calendar: int,
+    root: ET.Element,
+    tasks: dict[int, Task],
+    calendars: dict[int, Calendar],
+    default_calendar: int,
 ) -> tuple[dict[int, Resource], tuple[Assignment, ...]]:
     """Admit flat, unstarted work assignments whose calendar matches the activity."""
     nodes = children(root, "Resources/Resource")
@@ -418,7 +451,9 @@ def expand_summary_links(tasks: dict[int, Task]) -> dict[int, Task]:
             if not successors or not predecessors:
                 raise ValueError("Relationship references an empty summary")
             if summary:
-                warnings.warn("Zero-lag FS summary relationship expanded to descendant activity barriers.", stacklevel=2)
+                warnings.warn(
+                    "Zero-lag FS summary relationship expanded to descendant activity barriers.", stacklevel=2
+                )
             for successor in successors:
                 for predecessor in predecessors:
                     expanded = Link(predecessor, link.kind, link.lag_hours)

@@ -35,7 +35,9 @@ def test_export_opens_only_copy_and_quits(tmp_path: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(project_com, "os", SimpleNamespace(name="nt"))
     monkeypatch.setattr(project_com.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=""))
-    monkeypatch.setattr(project_com.importlib, "import_module", lambda name: SimpleNamespace(DispatchEx=lambda prog: Application()))
+    monkeypatch.setattr(
+        project_com.importlib, "import_module", lambda name: SimpleNamespace(DispatchEx=lambda prog: Application())
+    )
     if opens:
         assert project_com.export_xml(source, work).read_text() == "<Project/>"
     else:

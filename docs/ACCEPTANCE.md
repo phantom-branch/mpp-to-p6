@@ -4,6 +4,8 @@ One owner-supplied business MPP was tested locally using Python 3.14.5 and Micro
 
 The installed Project COM boundary successfully opened a temporary copy read-only, exported MSPDI XML and quit without saving the MPP. The converter also correctly refused to run while the user's Project session was open. Before/after SHA-256, file size and nanosecond modification time were identical for the original MPP during the completed end-to-end conversion.
 
+The end-to-end trial was repeated with the Python script and final output on the W: SMB workspace. Python 3.14 private temporary-directory ACLs failed on that share. The CLI now uses the system temporary directory for COM scratch and creates only the staged XER file beside the destination, preserving same-filesystem atomic replacement. Conversion and integrity/comparison checks then passed on W:.
+
 | Exported XER table | Rows |
 | --- | ---: |
 | PROJECT | 1 |

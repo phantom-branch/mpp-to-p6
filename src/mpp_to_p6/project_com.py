@@ -11,11 +11,16 @@ from typing import Any
 
 def export_xml(source: Path, working_dir: Path) -> Path:
     if os.name != "nt":
-        raise RuntimeError("MPP export requires Windows and installed Microsoft Project; use MSPDI XML on other systems.")
+        raise RuntimeError(
+            "MPP export requires Windows and installed Microsoft Project; use MSPDI XML on other systems."
+        )
     # Do not attach to or close a user's existing Project application.
     processes = subprocess.run(
         ["tasklist", "/FI", "IMAGENAME eq WINPROJ.EXE", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True, check=True, timeout=15,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
     )
     if "winproj.exe" in processes.stdout.casefold():
         raise RuntimeError("Close Microsoft Project before running this converter.")

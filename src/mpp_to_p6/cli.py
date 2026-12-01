@@ -21,13 +21,20 @@ def convert(source: Path, destination: Path) -> None:
         raise FileNotFoundError(source)
     if destination.exists() and source.samefile(destination):
         raise ValueError("Input and output refer to the same file")
-    with tempfile.TemporaryDirectory(prefix=".mpp-to-p6-", dir=destination.parent) as directory:
+    # Windows' private temporary-directory ACLs may not work on an SMB destination.
+    # Keep COM scratch local; stage the final file beside its destination for atomic replacement.
+    with tempfile.TemporaryDirectory(prefix="mpp-to-p6-") as directory:
         work = Path(directory)
         xml = export_xml(source, work) if source.suffix.lower() == ".mpp" else source
         project = read_project(xml)
-        candidate = work / "result.xer"
-        write_xer(project, candidate, source.stem)
-        os.replace(candidate, destination)
+        descriptor, name = tempfile.mkstemp(prefix=".mpp-to-p6-", suffix=".xer", dir=destination.parent)
+        os.close(descriptor)
+        candidate = Path(name)
+        try:
+            write_xer(project, candidate, source.stem)
+            os.replace(candidate, destination)
+        finally:
+            candidate.unlink(missing_ok=True)
 
 
 def main() -> int:

@@ -50,7 +50,9 @@ def calendar_data(calendar: Calendar) -> str:
         record(str(i), f"d|{(day - epoch).days}", interval_records(hours))
         for i, (day, hours) in enumerate(sorted(calendar.exceptions.items()))
     )
-    return record("CalendarData", content=record("DaysOfWeek", content=weekdays) + record("Exceptions", content=exceptions))
+    return record(
+        "CalendarData", content=record("DaysOfWeek", content=weekdays) + record("Exceptions", content=exceptions)
+    )
 
 
 class Writer:
@@ -76,8 +78,19 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
     """Write an experimental XER 20.12 schedule; caller manages atomic publication."""
     with destination.open("w", encoding="cp1252", newline="\r\n") as stream:
         w = Writer(stream)
-        w.line(("ERMHDR", "20.12", project.status.date(), "Project", "admin", "admin",
-                "dbxDatabaseNoName", "Project Management", project.currency))
+        w.line(
+            (
+                "ERMHDR",
+                "20.12",
+                project.status.date(),
+                "Project",
+                "admin",
+                "admin",
+                "dbxDatabaseNoName",
+                "Project Management",
+                project.currency,
+            )
+        )
         w.table(
             "CURRTYPE",
             "curr_id decimal_digit_cnt curr_symbol decimal_symbol digit_group_symbol "
@@ -89,25 +102,58 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
             "proj_id project_flag proj_short_name clndr_id plan_start_date scd_end_date last_recalc_date "
             "def_complete_pct_type def_task_type def_duration_type task_code_prefix task_code_base task_code_step "
             "name_sep_char priority_num loaded_scope_level export_flag",
-            [(1, "Y", project_code, project.calendar, project.start, project.finish, project.status,
-              "CP_Drtn", "TT_Task", "DT_FixedRate", "A", 1, 1, ".", 10, 7, "Y")],
+            [
+                (
+                    1,
+                    "Y",
+                    project_code,
+                    project.calendar,
+                    project.start,
+                    project.finish,
+                    project.status,
+                    "CP_Drtn",
+                    "TT_Task",
+                    "DT_FixedRate",
+                    "A",
+                    1,
+                    1,
+                    ".",
+                    10,
+                    7,
+                    "Y",
+                )
+            ],
         )
         w.table(
             "CALENDAR",
             "clndr_id default_flag clndr_name proj_id base_clndr_id clndr_type day_hr_cnt week_hr_cnt "
             "month_hr_cnt year_hr_cnt rsrc_private clndr_data",
-            [(c.uid, "Y" if c.uid == project.calendar else "N", c.name, 1, None, "CA_Project",
-              Decimal(project.minutes_day) / 60, Decimal(project.minutes_week) / 60,
-              Decimal(project.minutes_day * project.days_month) / 60,
-              Decimal(project.minutes_day * project.days_month * 12) / 60, "N", calendar_data(c))
-             for c in project.calendars.values()],
+            [
+                (
+                    c.uid,
+                    "Y" if c.uid == project.calendar else "N",
+                    c.name,
+                    1,
+                    None,
+                    "CA_Project",
+                    Decimal(project.minutes_day) / 60,
+                    Decimal(project.minutes_week) / 60,
+                    Decimal(project.minutes_day * project.days_month) / 60,
+                    Decimal(project.minutes_day * project.days_month * 12) / 60,
+                    "N",
+                    calendar_data(c),
+                )
+                for c in project.calendars.values()
+            ],
         )
         w.table(
             "RSRC",
             "rsrc_id clndr_id rsrc_name rsrc_short_name def_qty_per_hr cost_qty_type active_flag "
             "auto_compute_act_flag def_cost_qty_link_flag curr_id rsrc_type",
-            [(r.uid, r.calendar, r.name, f"R{r.uid}", r.units, "QT_Hour", "Y", "N", "N", 1, "RT_Labor")
-             for r in project.resources.values()],
+            [
+                (r.uid, r.calendar, r.name, f"R{r.uid}", r.units, "QT_Hour", "Y", "N", "N", 1, "RT_Labor")
+                for r in project.resources.values()
+            ],
         )
         # Use a positive root ID distinct from every source task UID.
         root = max(project.tasks) + 1
@@ -120,21 +166,45 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
                 wbs.append((task.uid, 1, seq, "N", "WS_Open", task.outline, task.name, parent))
                 continue
             activity_type = ("TT_FinMile" if task.links else "TT_Mile") if task.duration == 0 else "TT_Task"
-            status = ("TK_Complete" if task.actual_finish else "TK_Active" if task.actual_start else "TK_NotStart")
-            activities.append((
-                task.uid, 1, parent, task.calendar, 0, "CP_Drtn", activity_type,
-                DURATION_TYPE[task.task_type], status, f"A{task.uid}", task.name, task.remaining, task.duration,
-                task.actual_start, task.actual_finish, task.start, task.finish, task.start, task.finish,
-                CONSTRAINT[task.constraint], task.constraint_date,
-            ))
+            status = "TK_Complete" if task.actual_finish else "TK_Active" if task.actual_start else "TK_NotStart"
+            activities.append(
+                (
+                    task.uid,
+                    1,
+                    parent,
+                    task.calendar,
+                    0,
+                    "CP_Drtn",
+                    activity_type,
+                    DURATION_TYPE[task.task_type],
+                    status,
+                    f"A{task.uid}",
+                    task.name,
+                    task.remaining,
+                    task.duration,
+                    task.actual_start,
+                    task.actual_finish,
+                    task.start,
+                    task.finish,
+                    task.start,
+                    task.finish,
+                    CONSTRAINT[task.constraint],
+                    task.constraint_date,
+                )
+            )
             for link in task.links:
-                predecessors.append((len(predecessors) + 1, task.uid, link.predecessor, 1, 1,
-                                     RELATION[link.kind], link.lag_hours))
-        w.table("PROJWBS", "wbs_id proj_id seq_num proj_node_flag status_code wbs_short_name wbs_name parent_wbs_id", wbs)
+                predecessors.append(
+                    (len(predecessors) + 1, task.uid, link.predecessor, 1, 1, RELATION[link.kind], link.lag_hours)
+                )
         w.table(
-            "TASK", "task_id proj_id wbs_id clndr_id phys_complete_pct complete_pct_type task_type duration_type "
+            "PROJWBS", "wbs_id proj_id seq_num proj_node_flag status_code wbs_short_name wbs_name parent_wbs_id", wbs
+        )
+        w.table(
+            "TASK",
+            "task_id proj_id wbs_id clndr_id phys_complete_pct complete_pct_type task_type duration_type "
             "status_code task_code task_name remain_drtn_hr_cnt target_drtn_hr_cnt act_start_date act_end_date "
-            "early_start_date early_end_date target_start_date target_end_date cstr_type cstr_date", activities,
+            "early_start_date early_end_date target_start_date target_end_date cstr_type cstr_date",
+            activities,
         )
         w.table("TASKPRED", "task_pred_id task_id pred_task_id proj_id pred_proj_id pred_type lag_hr_cnt", predecessors)
         w.table(
@@ -142,8 +212,27 @@ def write_xer(project: Project, destination: Path, project_code: str) -> None:
             "taskrsrc_id task_id proj_id rsrc_id remain_qty target_qty remain_qty_per_hr target_qty_per_hr "
             "act_reg_qty act_ot_qty target_lag_drtn_hr_cnt relag_drtn_hr_cnt target_start_date target_end_date "
             "rollup_dates_flag cost_qty_link_flag rsrc_type",
-            [(a.uid, a.task, 1, a.resource, a.work, a.work, a.units, a.units, 0, 0, 0, 0,
-              project.tasks[a.task].start, project.tasks[a.task].finish, "Y", "N", "RT_Labor")
-             for a in project.assignments],
+            [
+                (
+                    a.uid,
+                    a.task,
+                    1,
+                    a.resource,
+                    a.work,
+                    a.work,
+                    a.units,
+                    a.units,
+                    0,
+                    0,
+                    0,
+                    0,
+                    project.tasks[a.task].start,
+                    project.tasks[a.task].finish,
+                    "Y",
+                    "N",
+                    "RT_Labor",
+                )
+                for a in project.assignments
+            ],
         )
         w.line(("%E",))
