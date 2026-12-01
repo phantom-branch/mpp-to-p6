@@ -90,7 +90,9 @@ def inspect_source(path: Path, expected_status: date, report: Checklist, *, calc
         report.facts.append("Final MSP calculation and approval: confirmed by caller, not independently verified.")
     else:
         report.review.append("Confirm the final calculation was run in MSP and the source schedule approved.")
-    report.review.append("Confirm no required scheduling information exists only in formatting or omitted custom fields.")
+    report.review.append(
+        "Confirm no required scheduling information exists only in formatting or omitted custom fields."
+    )
     report.review.append("Review calendar working weeks, breaks and holidays against the intended P6 standard.")
     report.review.append("Review time-unit defaults against the P6 import/scheduling settings.")
 
@@ -188,11 +190,17 @@ def inspect_source(path: Path, expected_status: date, report: Checklist, *, calc
                 outgoing.add(predecessor)
 
     if manual_unknown:
-        report.review.append(f"Auto-scheduling flag absent for {manual_unknown} task(s); confirm scheduling mode in MSP.")
-    report.facts.append(f"Source detail tasks: {len(leaves)}; summaries: {len(tasks) - len(leaves)}; links: {link_count}.")
+        report.review.append(
+            f"Auto-scheduling flag absent for {manual_unknown} task(s); confirm scheduling mode in MSP."
+        )
+    report.facts.append(
+        f"Source detail tasks: {len(leaves)}; summaries: {len(tasks) - len(leaves)}; links: {link_count}."
+    )
     report.facts.append(f"Open starts (no detail predecessor), UIDs: {sorted(leaves - incoming)}.")
     report.facts.append(f"Open finishes (no detail successor), UIDs: {sorted(leaves - outgoing)}.")
-    report.facts.append(f"Negative source total slack, UIDs: {negative}; slack supplied for {slack_known}/{len(leaves)}.")
+    report.facts.append(
+        f"Negative source total slack, UIDs: {negative}; slack supplied for {slack_known}/{len(leaves)}."
+    )
     for (kind, effort), count in sorted(types.items()):
         report.facts.append(f"Task type {kind}, EffortDriven={effort}: {count} detail task(s).")
 
@@ -226,4 +234,6 @@ def record_export_basis(project: Project, report: Checklist) -> None:
         report.facts.append(f"Calendar UID {calendar.uid} ({calendar.name}), Sunday=1: {week}.")
         report.facts.append(f"Calendar UID {calendar.uid}: {len(calendar.exceptions)} dated exceptions.")
     for resource in project.resources.values():
-        report.facts.append(f"Resource UID {resource.uid}: calendar {resource.calendar}, maximum units {resource.units}.")
+        report.facts.append(
+            f"Resource UID {resource.uid}: calendar {resource.calendar}, maximum units {resource.units}."
+        )

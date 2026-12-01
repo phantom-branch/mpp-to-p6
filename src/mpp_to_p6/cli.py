@@ -115,7 +115,9 @@ def main() -> int:
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--profile", choices=("standard", "strict-transfer"), default="standard")
-    parser.add_argument("--status-date", type=date.fromisoformat, help="Agreed status date for strict-transfer (YYYY-MM-DD)")
+    parser.add_argument(
+        "--status-date", type=date.fromisoformat, help="Agreed status date for strict-transfer (YYYY-MM-DD)"
+    )
     parser.add_argument(
         "--confirm-calculated",
         action="store_true",
