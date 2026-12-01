@@ -37,4 +37,4 @@ pyright
 python -m build
 ```
 
-Python 3.12 and newer are supported; prefer 3.14 for local development. Older Python versions are not deliberately blocked, but are untested and unsupported. No compatibility work is undertaken for them. LGPL-2.1-or-later.
+Python 3.12 and newer are supported; prefer 3.14 for local development. Hosted CI runs only on Python 3.12. Older Python versions are not deliberately blocked, but are untested and unsupported. No compatibility work is undertaken for them. LGPL-2.1-or-later.
