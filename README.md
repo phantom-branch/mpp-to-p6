@@ -18,6 +18,14 @@ An existing Microsoft Project XML (MSPDI) file can also be converted without Mic
 mpp-to-p6 programme.xml programme.xer
 ```
 
+## Optional stricter transfer checks
+
+```powershell
+mpp-to-p6 approved.mpp transfer.xer --profile strict-transfer --status-date 2026-12-01
+```
+
+This opt-in profile blocks source checklist violations such as summary logic, inherited-only task calendars, manual scheduling and missing/mismatched status date. It retains the actual MSPDI export for MPP input and writes a local checklist report, including outstanding planner and P6 checks. It does not modify the approved schedule or claim P6 acceptance. See [strict-transfer profile](docs/STRICT_TRANSFER.md).
+
 ## MVP limits
 
 Pre-alpha. The mapping handles automatically scheduled, forward-scheduled activities, summary hierarchy, weekly calendar hours (including split shifts), inherited calendars and contiguous daily holiday ranges. It maps all four activity relationship types, working-time lag, ordinary constraints, basic actual dates and remaining duration. Flat, unstarted work-resource assignments are supported when resource and activity calendars match. Other scheduling-significant features are refused. Notes, custom fields, baseline data and costs are not exported.
